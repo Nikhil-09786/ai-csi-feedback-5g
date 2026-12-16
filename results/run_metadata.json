@@ -1,0 +1,183 @@
+{
+  "python": "3.13.18",
+  "torch": "2.15.0+cu132",
+  "sionna": "2.2.1",
+  "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
+  "seed": 99,
+  "csi_rs_snr_db_for_prediction": 20.0,
+  "dataset": {
+    "config": {
+      "carrier_frequency_hz": 3500000000.0,
+      "subcarrier_spacing_hz": 30000.0,
+      "num_prbs": 48,
+      "prbs_per_subband": 4,
+      "bs_rows": 4,
+      "bs_cols": 4,
+      "ue_rows": 1,
+      "ue_cols": 1,
+      "report_period_s": 0.005,
+      "num_reports": 6
+    },
+    "splits": {
+      "uma_train": {
+        "scenario": "uma",
+        "sequences": 16000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": 1,
+        "shape": [
+          16000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "uma_test": {
+        "scenario": "uma",
+        "sequences": 2000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": 2,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "umi_test": {
+        "scenario": "umi",
+        "sequences": 2000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": 3,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "uma_30kmh": {
+        "scenario": "uma",
+        "sequences": 2000,
+        "speed_kmh": [
+          30.0,
+          30.0
+        ],
+        "seed": 4,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "uma_60kmh": {
+        "scenario": "uma",
+        "sequences": 2000,
+        "speed_kmh": [
+          60.0,
+          60.0
+        ],
+        "seed": 5,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "uma_90kmh": {
+        "scenario": "uma",
+        "sequences": 2000,
+        "speed_kmh": [
+          90.0,
+          90.0
+        ],
+        "seed": 6,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
+      },
+      "uma_train_extra_precoders": {
+        "scenario": "uma",
+        "sequences": 96000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": "21*1000 + chunk index",
+        "reports": [
+          0,
+          3
+        ]
+      }
+    }
+  },
+  "complexity": {
+    "autoencoders": [
+      {
+        "model": "AI autoencoder (v1)",
+        "bits": 32,
+        "encoder_params": 530704,
+        "decoder_params": 531456,
+        "encode_latency_ms_p50": 0.34367149964964483
+      },
+      {
+        "model": "AI autoencoder (v1)",
+        "bits": 48,
+        "encoder_params": 532760,
+        "decoder_params": 533504,
+        "encode_latency_ms_p50": 0.29945499954919796
+      },
+      {
+        "model": "AI autoencoder (v1)",
+        "bits": 96,
+        "encoder_params": 538928,
+        "decoder_params": 539648,
+        "encode_latency_ms_p50": 0.2749735003817477
+      },
+      {
+        "model": "AI autoencoder (v1)",
+        "bits": 192,
+        "encoder_params": 551264,
+        "decoder_params": 551936,
+        "encode_latency_ms_p50": 0.2663929999471293
+      },
+      {
+        "model": "AI autoencoder (v2, beam-group front end)",
+        "bits": 96,
+        "encoder_params": 1338926,
+        "decoder_params": 1347840,
+        "encode_latency_ms_p50": 0.5363794998629601
+      },
+      {
+        "model": "AI autoencoder (v2, beam-group front end)",
+        "bits": 192,
+        "encoder_params": 1363550,
+        "decoder_params": 1372416,
+        "encode_latency_ms_p50": 0.8056244996623718
+      }
+    ],
+    "predictor_params": 122008,
+    "predictor_latency_ms_p50": 0.5229445000622945,
+    "etype2_latency_ms_p50": 1.2973385000805138,
+    "note": "single report, CPU, batch 1, PyTorch eager; indicative only"
+  }
+}
