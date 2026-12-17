@@ -34,15 +34,17 @@ def train(
     width: int = 512,
     group_rotation: bool = False,
     tag: str = "",
+    extra_files: tuple[str, ...] = ("uma_train_extra_precoders.npy",),
 ) -> Path:
     torch.manual_seed(seed)
     v = load_precoders(Path(data_dir) / "uma_train.npy")
     # hold out the last 5% of sequences (all their reports) for validation
     n_val = int(0.05 * v.shape[0])
     v_train, v_val = v[:-n_val], v[-n_val:]
-    extra = Path(data_dir) / "uma_train_extra_precoders.npy"
-    if extra.exists():
-        v_train = torch.cat([v_train, torch.from_numpy(np.load(extra))])
+    for name in extra_files:
+        extra = Path(data_dir) / name
+        if extra.exists():
+            v_train = torch.cat([v_train, torch.from_numpy(np.load(extra))])
     model = CSIAutoencoder(latent_dim, bits_per_value, width=width, group_rotation=group_rotation)
     opt = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-4)
     steps = epochs * (v_train.shape[0] // batch_size)
@@ -81,6 +83,7 @@ def train(
             "bits_per_value": bits_per_value,
             "width": width,
             "group_rotation": group_rotation,
+            "training_files": ["uma_train.npy", *extra_files],
             "epochs": epochs,
             "batch_size": batch_size,
             "learning_rate": learning_rate,
@@ -100,11 +103,13 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=512)
     parser.add_argument("--group-rotation", action="store_true")
     parser.add_argument("--tag", default="")
+    parser.add_argument("--extra-files", nargs="*", default=["uma_train_extra_precoders.npy"])
     args = parser.parse_args()
     torch.set_num_threads(2)
     for d in args.latent_dims:
         train(d, args.bits_per_value, args.epochs, width=args.width,
-              group_rotation=args.group_rotation, tag=args.tag)
+              group_rotation=args.group_rotation, tag=args.tag,
+              extra_files=tuple(args.extra_files))
 
 
 if __name__ == "__main__":

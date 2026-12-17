@@ -64,7 +64,7 @@ def train(
                 f"(hold {10 * np.log10(hold):.2f}) ({time.time() - start:.0f} s)",
                 flush=True,
             )
-    out = Path(out_dir) / "predictor.pt"
+    out = Path(out_dir) / ("predictor.pt" if seed == 11 else f"predictor_seed{seed}.pt")
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -85,9 +85,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--snr-db", type=float, default=20.0)
+    parser.add_argument("--seed", type=int, default=11)
     args = parser.parse_args()
     torch.set_num_threads(2)
-    train(args.epochs, snr_db=args.snr_db)
+    train(args.epochs, snr_db=args.snr_db, seed=args.seed)
 
 
 if __name__ == "__main__":

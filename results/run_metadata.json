@@ -2,7 +2,7 @@
   "python": "3.13.18",
   "torch": "2.15.0+cu132",
   "sionna": "2.2.1",
-  "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
+  "platform": "Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39",
   "seed": 99,
   "csi_rs_snr_db_for_prediction": 20.0,
   "dataset": {
@@ -127,6 +127,35 @@
           0,
           3
         ]
+      },
+      "umi_train_extra_precoders": {
+        "scenario": "umi",
+        "sequences": 96000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": "31*1000 + chunk index",
+        "reports": [
+          0,
+          3
+        ]
+      },
+      "rma_test": {
+        "scenario": "rma",
+        "sequences": 2000,
+        "speed_kmh": [
+          0.0,
+          60.0
+        ],
+        "seed": 7,
+        "shape": [
+          2000,
+          6,
+          12,
+          2,
+          32
+        ]
       }
     }
   },
@@ -137,47 +166,54 @@
         "bits": 32,
         "encoder_params": 530704,
         "decoder_params": 531456,
-        "encode_latency_ms_p50": 0.34367149964964483
+        "encode_latency_ms_p50": 0.3211594998902001
       },
       {
         "model": "AI autoencoder (v1)",
         "bits": 48,
         "encoder_params": 532760,
         "decoder_params": 533504,
-        "encode_latency_ms_p50": 0.29945499954919796
+        "encode_latency_ms_p50": 0.3454570005487767
       },
       {
         "model": "AI autoencoder (v1)",
         "bits": 96,
         "encoder_params": 538928,
         "decoder_params": 539648,
-        "encode_latency_ms_p50": 0.2749735003817477
+        "encode_latency_ms_p50": 0.3370999997969193
       },
       {
         "model": "AI autoencoder (v1)",
         "bits": 192,
         "encoder_params": 551264,
         "decoder_params": 551936,
-        "encode_latency_ms_p50": 0.2663929999471293
+        "encode_latency_ms_p50": 0.27549349988476024
       },
       {
         "model": "AI autoencoder (v2, beam-group front end)",
         "bits": 96,
         "encoder_params": 1338926,
         "decoder_params": 1347840,
-        "encode_latency_ms_p50": 0.5363794998629601
+        "encode_latency_ms_p50": 0.48166300030061393
       },
       {
         "model": "AI autoencoder (v2, beam-group front end)",
         "bits": 192,
         "encoder_params": 1363550,
         "decoder_params": 1372416,
-        "encode_latency_ms_p50": 0.8056244996623718
+        "encode_latency_ms_p50": 0.4898940001112351
+      },
+      {
+        "model": "AI autoencoder (v2, trained on UMa+UMi)",
+        "bits": 192,
+        "encoder_params": 1363550,
+        "decoder_params": 1372416,
+        "encode_latency_ms_p50": 0.40898199995353934
       }
     ],
     "predictor_params": 122008,
-    "predictor_latency_ms_p50": 0.5229445000622945,
-    "etype2_latency_ms_p50": 1.2973385000805138,
+    "predictor_latency_ms_p50": 0.5781489999208134,
+    "etype2_latency_ms_p50": 1.5331224999499682,
     "note": "single report, CPU, batch 1, PyTorch eager; indicative only"
   }
 }

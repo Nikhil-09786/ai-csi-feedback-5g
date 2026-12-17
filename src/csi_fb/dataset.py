@@ -28,7 +28,7 @@ from sionna.phy.channel import (
     gen_single_sector_topology,
     subcarrier_frequencies,
 )
-from sionna.phy.channel.tr38901 import UMa, UMi, PanelArray
+from sionna.phy.channel.tr38901 import RMa, UMa, UMi, PanelArray
 
 from .config import CONFIG, SystemConfig
 
@@ -42,6 +42,8 @@ SPLITS = {
     "uma_30kmh": ("uma", 2000, 30.0, 30.0, 4),
     "uma_60kmh": ("uma", 2000, 60.0, 60.0, 5),
     "uma_90kmh": ("uma", 2000, 90.0, 90.0, 6),
+    # Rural macro: never used for training by any model (unseen scenario).
+    "rma_test": ("rma", 2000, 0.0, 60.0, 7),
 }
 
 
@@ -105,10 +107,12 @@ def generate_split(
     torch.manual_seed(seed)
     bs, ue = make_arrays(cfg, device)
     perm = port_permutation(bs).to(device)
-    model_cls = {"uma": UMa, "umi": UMi}[scenario]
+    model_cls = {"uma": UMa, "umi": UMi, "rma": RMa}[scenario]
+    # RMa has no outdoor-to-indoor model argument (all UEs are outdoor here).
+    o2i = () if scenario == "rma" else ("low",)
     channel = model_cls(
         cfg.carrier_frequency_hz,
-        "low",
+        *o2i,
         ue,
         bs,
         "downlink",
@@ -155,19 +159,28 @@ def generate_split(
 # Extra training data for the autoencoder only: precoders (not raw H) at
 # reports 0 and 3 of each sequence, to keep the file small.
 EXTRA_PRECODER_SPLIT = ("uma", 96000, 0.0, 60.0, 21)
+# UMi users for mixed-scenario training (seeds differ from umi_test).
+EXTRA_PRECODER_SPLIT_UMI = ("umi", 96000, 0.0, 60.0, 31)
 
 
-def generate_extra_precoders(out: Path, chunk: int = 8000) -> None:
+def generate_extra_precoders(
+    out: Path,
+    chunk: int = 8000,
+    split=EXTRA_PRECODER_SPLIT,
+    name="uma_train_extra_precoders",
+    scale: float = 1.0,
+) -> None:
     from .metrics import dominant_eigenvectors
 
-    scenario, n, lo, hi, seed = EXTRA_PRECODER_SPLIT
+    scenario, n, lo, hi, seed = split
+    n = max(chunk, int(n * scale))
     parts = []
     for k in range(n // chunk):
         h = torch.from_numpy(generate_split(scenario, chunk, lo, hi, seed * 1000 + k))
         parts.append(dominant_eigenvectors(h[:, [0, 3]]).reshape(-1, *h.shape[2:3], h.shape[-1]).numpy())
     v = np.concatenate(parts)
-    np.save(out / "uma_train_extra_precoders.npy", v)
-    print(f"uma_train_extra_precoders: {v.shape}", flush=True)
+    np.save(out / f"{name}.npy", v)
+    print(f"{name}: {v.shape}", flush=True)
 
 
 def main() -> None:
@@ -196,12 +209,16 @@ def main() -> None:
         }
         print(f"{name}: {h.shape} in {time.time() - start:.0f} s", flush=True)
     if args.extra_precoders:
-        generate_extra_precoders(out)
-        scenario, n, lo, hi, seed = EXTRA_PRECODER_SPLIT
-        meta["splits"]["uma_train_extra_precoders"] = {
-            "scenario": scenario, "sequences": n, "speed_kmh": [lo, hi],
-            "seed": f"{seed}*1000 + chunk index", "reports": [0, 3],
-        }
+        for split, name in (
+            (EXTRA_PRECODER_SPLIT, "uma_train_extra_precoders"),
+            (EXTRA_PRECODER_SPLIT_UMI, "umi_train_extra_precoders"),
+        ):
+            generate_extra_precoders(out, split=split, name=name, scale=args.scale)
+            scenario, n, lo, hi, seed = split
+            meta["splits"][name] = {
+                "scenario": scenario, "sequences": n, "speed_kmh": [lo, hi],
+                "seed": f"{seed}*1000 + chunk index", "reports": [0, 3],
+            }
     with (out / "metadata.json").open("w") as f:
         json.dump(meta, f, indent=2)
 

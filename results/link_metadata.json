@@ -1,0 +1,20 @@
+{
+  "codeword": {
+    "k": 768,
+    "n": 1536,
+    "modulation": "16-QAM",
+    "ldpc_iterations": 20
+  },
+  "ues_per_test_set": 1000,
+  "window": "first window (reports 0-3 -> 4) of each UE",
+  "snr_definition": "per-RE SNR before beamforming gain; unit-power channel entries",
+  "receiver": "2-antenna MRC with known effective channel, APP demapper",
+  "etype2_config": [
+    4,
+    0.5,
+    0.5
+  ],
+  "autoencoder": "ae_v2_192bits.pt",
+  "predictor": "predictor.pt",
+  "seed": 2024
+}
