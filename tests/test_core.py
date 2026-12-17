@@ -74,3 +74,21 @@ def test_predictor_starts_at_hold_and_ar_is_exact_on_a_sinusoid():
     seq = base[:, None] * rot[None, :, None, None, None]
     pred = ar_per_ue(seq[:, :4], ridge=0.0)
     assert torch.allclose(pred, seq[:, 4], atol=1e-3)
+
+
+def test_link_level_helpers():
+    import numpy as np
+
+    from csi_fb.linklevel import CodedLink, mcnemar_p, required_snr_db, wilson
+
+    link = CodedLink()
+    gen = torch.Generator().manual_seed(0)
+    # huge beamforming gain -> no errors; tiny gain -> every block fails
+    assert not link.block_errors(torch.full((20, 12), 1e4), -10.0, gen).any()
+    assert link.block_errors(torch.full((20, 12), 1e-4), -10.0, gen).all()
+    assert abs(required_snr_db([0.0, 2.0], [1.0, 0.01]) - 1.0) < 1e-9
+    a = np.array([True] * 30 + [False] * 70)
+    assert mcnemar_p(a, a) == 1.0
+    assert mcnemar_p(a, np.zeros(100, dtype=bool)) < 1e-6
+    lo, hi = wilson(0, 1000)
+    assert lo == 0.0 and 0 < hi < 0.005

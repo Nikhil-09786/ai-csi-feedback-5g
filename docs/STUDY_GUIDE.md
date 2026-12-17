@@ -59,10 +59,11 @@ Why it can work: the channel is a sum of paths, each rotating at its own Doppler
 
 ## 7. Generalization (what 3GPP worries about)
 
-Training is on UMa at 0–60 km/h. We test on:
+Training is on UMa at 0–60 km/h (and, for one autoencoder, UMa+UMi). We test on:
 - UMa 30 and 60 km/h, inside the training range;
 - UMa 90 km/h, **beyond the training speeds**;
-- UMi, a **scenario the models never saw**.
+- UMi, unseen by every model except the mixed-trained autoencoder;
+- RMa (rural macro), **never used to train any model**.
 
 If you're asked "does it generalize?", answer from these numbers, not from hope.
 
@@ -72,7 +73,7 @@ If you're asked "does it generalize?", answer from these numbers, not from hope.
 - Precoders use one frequency per subband (the subband centre), not a covariance over the whole subband.
 - Codebooks are simplified implementations of the 3GPP structure.
 - Prediction assumes perfect timing and 20 dB measurement SNR, with no CSI processing delay.
-- SGCS is an intermediate KPI; throughput would need a full link (next step: feed these precoders into a Sionna PDSCH link).
+- The coded link (section 11) is single-user, rank 1, fixed MCS, with the channel constant within each subband and perfect effective-channel knowledge at the UE.
 
 ## 9. Questions to practice
 
@@ -100,3 +101,35 @@ If you're asked "does it generalize?", answer from these numbers, not from hope.
 
 **"What would you do next?"**
 "Feed these precoders into a link-level PDSCH simulation for throughput. Train the predictor and autoencoder jointly. Train on mixed UMa/UMi. Test several seeds and the 3GPP inter-vendor training options."
+
+## 11. Coded link-level BLER (why SGCS isn't the end of the story)
+
+`linklevel.py`, `evaluate_link.py`. SGCS says how close a precoder is to the ideal one. BLER says whether the data gets through. The simulated chain:
+
+1. 768 info bits → 5G NR LDPC encoder (rate 1/2) → 1,536 bits → 16-QAM → 384 symbols, 32 on each subband.
+2. The gNB precodes with `w` (from the pipeline under test). The symbols go through the **true** channel `H` 5 ms after the last CSI measurement.
+3. The UE combines its 2 antennas with MRC: `x_hat = g^H y / ||g||^2`, where `g = H w`. Every symbol then sees SNR `||H w||^2 / N0`. That's the beamforming gain times the per-RE SNR.
+4. APP demapper → LLRs → LDPC decoder (20 iterations) → block error if any info bit is wrong.
+
+**SNR axis:** per-RE SNR *before* beamforming gain. A better precoder shifts the BLER curve left, so "how many dB to the left" is the headline number.
+
+**Paired statistics:** every pipeline sees the same bits and noise, so you can compare them UE by UE. McNemar's test counts only the UEs where one pipeline failed and the other didn't. That's far more sensitive than comparing two error rates with separate intervals.
+
+**Why the BLER gap (~4 dB to perfect) is bigger than the mean gain loss (~2–2.7 dB):** a codeword spans all subbands. If stale CSI puts one subband into a deep fade, its LLRs are garbage and the whole block can fail. The average gain hides those bad subbands; BLER doesn't.
+
+**Why 32-bit Type-I beat 243-bit eType-II with stale CSI:** eType-II spends its bits describing the channel's fine structure across subbands and beams. After 5 ms at 30 km/h that structure has changed. Type-I only describes the broad direction, which changes more slowly. Fine detail about an old channel is worth less than you'd think. That's the strongest argument for prediction.
+
+## 12. Generalization: what fixed it
+
+The UMa-only autoencoder beat eType-II on UMa at ~96 bits but lost on UMi at 192 bits (0.815 vs 0.850). Adding UMi users to training (same model, same bits) gave 0.867 on UMi, and **0.931 on RMa**, which it never saw, beating eType-II at 189 bits (0.908). Lesson: a learned compressor is only as general as its training data. The codebook is model-free, so it needs no training data at all. That is why 3GPP cares so much about dataset diversity and model monitoring.
+
+## 13. Updated interview answers
+
+**"Did it actually improve the link?"**
+"Yes. At 30 km/h, AI prediction + eType-II needed about 1.2 dB less SNR for 10% BLER than today's hold + eType-II, and about 0.7 dB less than per-UE AR(2) prediction. At −6 dB it had 215 block errors out of 1,000 against 344; McNemar's paired test gives p around 10^-24."
+
+**"How do you know the predictor isn't a lucky run?"**
+"I trained it with 3 seeds; SGCS differed by at most 0.002 on every test set, including unseen RMa."
+
+**"Your autoencoder lost on UMi at first. What did you do?"**
+"I trained the same model on UMa+UMi. It then beat eType-II at about 190 bits on UMa, UMi and on RMa, a scenario no model saw. The codebook's 243-bit setting is still better; I didn't train an AI model at that payload."

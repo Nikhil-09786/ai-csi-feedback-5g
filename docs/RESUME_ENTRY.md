@@ -2,14 +2,14 @@
 
 **AI CSI Feedback for 5G NR (Compression + Prediction)** | Python, PyTorch, NVIDIA Sionna | [github.com/Nikhil-09786/ai-csi-feedback-5g](https://github.com/Nikhil-09786/ai-csi-feedback-5g)
 
-- Built a 3GPP 38.901 (UMa/UMi) FDD CSI-feedback testbed with 32-port gNB, 12 subbands and 5 ms reporting; implemented Type-I and Rel-16 eType-II-style codebook baselines and evaluated with the 3GPP SGCS metric.
-- Trained a UE-side neural CSI predictor that raised next-report SGCS from 0.455 (hold) and 0.514 (per-UE AR) to 0.581 at 30 km/h; with eType-II feedback it lifted end-to-end SGCS by ~15% over today's pipeline.
-- Designed a two-sided autoencoder with a beam-group front end that beat eType-II at ~96 bits (SGCS 0.737 vs 0.720) in-distribution. Showed the gain vanished on unseen UMi channels and that prediction gains fade beyond trained speeds.
+- Built a 3GPP 38.901 (UMa/UMi/RMa) FDD CSI-feedback testbed (32-port gNB, 12 subbands, 5 ms reports) with Type-I/Rel-16 eType-II-style baselines, SGCS and coded LDPC/16-QAM BLER evaluation.
+- Trained a UE-side neural CSI predictor that cut the SNR needed for 10% BLER by 1.2 dB vs. today's hold + eType-II pipeline at 30 km/h (0.7 dB vs. AR prediction; paired McNemar p < 10⁻²⁰), robust across 3 seeds.
+- Designed a two-sided CSI autoencoder with a beam-group front end; with UMa+UMi training it beat eType-II at ~190 bits on all scenarios incl. unseen RMa (SGCS 0.931 vs 0.908).
 
-## Short version (one line, if space is tight)
+## Short version (one line)
 
-AI CSI compression + prediction on 3GPP 38.901 channels (Sionna, PyTorch): +15% end-to-end SGCS over eType-II with hold; analysed generalization to unseen scenarios and speeds.
+AI CSI prediction + compression on 3GPP 38.901 channels (Sionna, PyTorch): 1.2 dB lower SNR for 10% BLER than eType-II with hold; analysed generalization across UMa/UMi/RMa and speed.
 
-## Say this if asked about the results
+## If asked about the results
 
-"The AI predictor gave the clear gain. The autoencoder beat the codebook only around 96 bits in the training scenario and tied or lost elsewhere, especially on UMi. That matches why 3GPP made CSI prediction normative in Rel-19 before compression."
+"Prediction gave the clear link-level gain. Compression only beat the codebook once I trained on more than one scenario, and stale CSI was the biggest loss of all: with 5 ms-old CSI at 30 km/h, even 32-bit Type-I beat 243-bit eType-II."

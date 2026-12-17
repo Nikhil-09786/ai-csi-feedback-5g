@@ -61,7 +61,8 @@ def fit_ar_global(past: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     entries. Tap order: oldest to newest."""
     x = past.movedim(1, -1).reshape(-1, HISTORY)
     y = target.reshape(-1, 1)
-    return torch.linalg.lstsq(x, y).solution.flatten()
+    # clone: the solution is a view into a buffer the size of the data
+    return torch.linalg.lstsq(x, y).solution.flatten().clone()
 
 
 def ar_global(past: torch.Tensor, taps: torch.Tensor) -> torch.Tensor:

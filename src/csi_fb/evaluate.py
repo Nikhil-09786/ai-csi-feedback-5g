@@ -70,9 +70,14 @@ def _latency_ms(fn, repeats: int = 50) -> float:
 
 
 AE_LABELS = {
-    False: "AI autoencoder (v1)",
-    True: "AI autoencoder (v2, beam-group front end)",
+    (False, False): "AI autoencoder (v1)",
+    (True, False): "AI autoencoder (v2, beam-group front end)",
+    (True, True): "AI autoencoder (v2, trained on UMa+UMi)",
 }
+
+
+def ae_label(m: CSIAutoencoder) -> str:
+    return AE_LABELS[(m.group_rotation, m.mixed)]
 
 
 def load_autoencoders(art: Path) -> list[CSIAutoencoder]:
@@ -86,8 +91,9 @@ def load_autoencoders(art: Path) -> list[CSIAutoencoder]:
             group_rotation=ck.get("group_rotation", False),
         )
         m.load_state_dict(ck["state_dict"])
+        m.mixed = "umi_train_extra_precoders.npy" in ck.get("training_files", [])
         models.append(m.eval())
-    return sorted(models, key=lambda m: (m.group_rotation, m.payload_bits))
+    return sorted(models, key=lambda m: (m.group_rotation, m.mixed, m.payload_bits))
 
 
 def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -> None:
@@ -104,7 +110,7 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
 
     # ---- 1. compression -------------------------------------------------
     comp_rows = []
-    for split in ("uma_test", "umi_test"):
+    for split in ("uma_test", "umi_test", "rma_test"):
         v = dominant_eigenvectors(_load(split, data_dir)[:, 0])
         with torch.inference_mode():
             vh, bits = type1(v)
@@ -116,7 +122,7 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
                                   "config": f"L={L}, pv={pv}, beta={beta}", "bits": bits,
                                   **_summ(sgcs(v, vh).mean(-1))})
             for m in aes:
-                comp_rows.append({"test_set": split, "method": AE_LABELS[m.group_rotation],
+                comp_rows.append({"test_set": split, "method": ae_label(m),
                                   "config": f"{m.latent_dim} x {m.bits_per_value} bits"
                                   + (" + 4-bit group" if m.group_rotation else ""),
                                   "bits": m.payload_bits, **_summ(sgcs(v, m(v)).mean(-1))})
@@ -126,7 +132,15 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
     # ---- 2. prediction --------------------------------------------------
     pred_rows = []
     pred_cache = {}
-    for split in ("uma_test", "umi_test", "uma_30kmh", "uma_60kmh", "uma_90kmh"):
+    seed_models = {}
+    for p in sorted(art.glob("predictor*.pt")):
+        ck = torch.load(p, weights_only=False)
+        m = CSIPredictor()
+        m.load_state_dict(ck["state_dict"])
+        seed_models[ck["seed"]] = m.eval()
+    seed_rows = []
+    pred_splits = ("uma_test", "umi_test", "rma_test", "uma_30kmh", "uma_60kmh", "uma_90kmh")
+    for split in pred_splits:
         past, target = make_windows(_load(split, data_dir), snr_db, gen)
         vt = dominant_eigenvectors(target)
         with torch.inference_mode():
@@ -142,15 +156,20 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
             pred_rows.append({"test_set": split, "method": name,
                               "nmse_db": 10 * math.log10(nmse),
                               **_summ(sgcs(vt, dominant_eigenvectors(hp)).mean(-1))})
+        with torch.inference_mode():
+            for s_, m_ in seed_models.items():
+                seed_rows.append({"test_set": split, "seed": s_,
+                                  **_summ(sgcs(vt, dominant_eigenvectors(m_(past))).mean(-1))})
         pred_cache[split] = (past, target, preds)
         print(f"prediction done: {split}", flush=True)
     _write(pred_rows, out / "prediction.csv")
+    _write(seed_rows, out / "prediction_seeds.csv")
 
     # ---- 3. end-to-end: what the gNB has when it applies the precoder ----
     e2e_rows = []
     # best available model at ~192 bits (v2 if trained)
     ae_ref = max(
-        (m for m in aes if abs(m.payload_bits - 192) <= 4),
+        (m for m in aes if abs(m.payload_bits - 192) <= 4 and not m.mixed),
         key=lambda m: m.group_rotation,
     )
     et_cfg = (4, 0.5, 0.5)  # largest pv; ~240 bits
@@ -178,7 +197,7 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
     complexity = {
         "autoencoders": [
             {
-                "model": AE_LABELS[m.group_rotation],
+                "model": ae_label(m),
                 "bits": m.payload_bits,
                 "encoder_params": sum(p.numel() for p in m.encoder.parameters()),
                 "decoder_params": sum(p.numel() for p in m.decoder.parameters()),
@@ -208,14 +227,20 @@ def evaluate(data_dir="data", art_dir="artifacts", out_dir="results", seed=99) -
 
 def plot(comp_rows, pred_rows, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
-    titles = {"uma_test": "UMa (training scenario)", "umi_test": "UMi (unseen scenario)"}
+    splits = [s for s in ("uma_test", "umi_test", "rma_test")
+              if any(r["test_set"] == s for r in comp_rows)]
+    fig, axes = plt.subplots(1, len(splits), figsize=(5.4 * len(splits), 4.4), sharey=True)
+    titles = {"uma_test": "UMa", "umi_test": "UMi", "rma_test": "RMa (unseen by all models)"}
     styles = {"Type-I": ("s", "tab:gray"), "eType-II-style": ("o", "tab:blue"),
-              AE_LABELS[False]: ("^", "tab:orange"), AE_LABELS[True]: ("D", "tab:red")}
-    for ax, split in zip(axes, ("uma_test", "umi_test")):
+              AE_LABELS[(False, False)]: ("^", "tab:orange"),
+              AE_LABELS[(True, False)]: ("D", "tab:red"),
+              AE_LABELS[(True, True)]: ("P", "tab:purple")}
+    for ax, split in zip(axes, splits):
         for method, (mk, col) in styles.items():
             rows = sorted((r for r in comp_rows if r["test_set"] == split
                            and r["method"] == method), key=lambda r: r["bits"])
+            if not rows:
+                continue
             # codebook parameter combinations are separate points, not a curve
             ax.plot([r["bits"] for r in rows], [r["sgcs"] for r in rows],
                     marker=mk, color=col,
@@ -230,11 +255,12 @@ def plot(comp_rows, pred_rows, out: Path) -> None:
     fig.savefig(out / "sgcs_vs_bits.png", dpi=170)
     plt.close(fig)
 
-    order = ["uma_30kmh", "uma_60kmh", "uma_90kmh", "umi_test"]
-    labels = ["UMa 30 km/h", "UMa 60 km/h", "UMa 90 km/h\n(beyond training)", "UMi 0-60 km/h\n(unseen scenario)"]
+    order = ["uma_30kmh", "uma_60kmh", "uma_90kmh", "umi_test", "rma_test"]
+    labels = ["UMa 30 km/h", "UMa 60 km/h", "UMa 90 km/h\n(beyond training)",
+              "UMi 0-60 km/h\n(unseen scenario)", "RMa 0-60 km/h\n(unseen scenario)"]
     methods = ["Hold (last report)", "AR, fixed 4-tap", "AR(2), per-UE fit", "AI predictor"]
     colors = ["tab:gray", "tab:olive", "tab:blue", "tab:red"]
-    fig, ax = plt.subplots(figsize=(9, 4.4))
+    fig, ax = plt.subplots(figsize=(10.5, 4.4))
     w = 0.2
     for i, (m, c) in enumerate(zip(methods, colors)):
         rows = {r["test_set"]: r for r in pred_rows if r["method"] == m}
